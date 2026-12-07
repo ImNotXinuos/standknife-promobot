@@ -2,7 +2,6 @@ import asyncio
 import json
 import logging
 import os
-import time
 from aiohttp import web
 from aiogram import Bot, Dispatcher, types, F
 from aiogram.enums import ParseMode, ChatMemberStatus
@@ -18,7 +17,7 @@ PAGE_URL = "https://standknife.org/ru/promo"
 
 logging.basicConfig(level=logging.INFO)
 
-bot = Bot(token=***
+bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
 USERS_FILE = "subscribers.json"
@@ -79,18 +78,11 @@ async def start_handler(message: types.Message):
     subscribers.add(user_id)
     save_subscribers(subscribers)
 
-    text = "✅ **Ты успешно подписан на рассылку промокодов StandKnife!**
-
-Как только появится новый код на кейс, я сразу пришлю его сюда."
+    text = "✅ **Ты успешно подписан на рассылку промокодов StandKnife!**\n\nКак только появится новый код на кейс, я сразу пришлю его сюда."
     if current_case_code:
-        text += f"
-
-🔥 **Текущий активный промокод на кейс:**
-"
+        text += f"\n\n🔥 **Текущий активный промокод на кейс:**\n`{current_case_code}`"
     else:
-        text += "
-
-⏳ *Идет получение актуального промокода с сайта, подожди минуту...*"
+        text += "\n\n⏳ *Идет получение актуального промокода с сайта, подожди минуту...*"
 
     await message.answer(text, parse_mode=ParseMode.MARKDOWN)
 
@@ -101,18 +93,11 @@ async def check_sub_handler(callback: types.CallbackQuery):
     if await is_subscribed(user_id):
         subscribers.add(user_id)
         save_subscribers(subscribers)
-        text = "✅ **Подписка подтверждена!**
-
-Ты добавлен в рассылку. Ожидай новые промокоды!"
+        text = "✅ **Подписка подтверждена!**\n\nТы добавлен в рассылку. Ожидай новые промокоды!"
         if current_case_code:
-            text += f"
-
-🔥 **Текущий активный промокод на кейс:**
-"
+            text += f"\n\n🔥 **Текущий активный промокод на кейс:**\n`{current_case_code}`"
         else:
-            text += "
-
-⏳ *Идет получение актуального промокода с сайта, подожди минуту...*"
+            text += "\n\n⏳ *Идет получение актуального промокода с сайта, подожди минуту...*"
         await callback.message.edit_text(text, parse_mode=ParseMode.MARKDOWN)
     else:
         await callback.answer("❌ Ты ещё не подписался на канал!", show_alert=True)
@@ -120,14 +105,9 @@ async def check_sub_handler(callback: types.CallbackQuery):
 
 async def broadcast_code(code: str):
     caption = (
-        f"🎁 **НОВЫЙ ПРОМОКОД НА КЕЙС STANDKNIFE!**
-
-"
-        f"Код: 
-
-"
-        f"⚡ Успей активировать в игре!
-"
+        f"🎁 **НОВЫЙ ПРОМОКОД НА КЕЙС STANDKNIFE!**\n\n"
+        f"Код: `{code}`\n\n"
+        f"⚡ Успей активировать в игре!\n"
         f"📢 Канал: {CHANNEL_USERNAME}"
     )
 
@@ -215,13 +195,11 @@ async def parser_loop():
                 try:
                     logging.info("Идем за промокодами на сайт...")
                     await page.goto(PAGE_URL, wait_until="domcontentloaded", timeout=30000)
-                    
-                    # Ищем и кликаем по чекбоксу Cloudflare Turnstile, если он появился
+
                     for attempt in range(15):
                         if "codes" in captured_data:
                             break
 
-                        # Пробуем найти фрейм Turnstile
                         for frame in page.frames:
                             if "cloudflare" in frame.url or "turnstile" in frame.url:
                                 try:
@@ -243,7 +221,6 @@ async def parser_loop():
 
                 if "codes" in captured_data:
                     data = captured_data["codes"]
-                    # Сайт может возвращать {data: {caseCoupon: ...}} или {caseCoupon: ...}
                     inner_data = data.get("data", data) if isinstance(data, dict) else data
                     case_coupon = inner_data.get("caseCoupon") if isinstance(inner_data, dict) else None
 
@@ -253,7 +230,6 @@ async def parser_loop():
                             if not current_case_code:
                                 current_case_code = code
                                 logging.info(f"Первичный промокод на кейс успешно получен: {code}")
-                                # Отправляем его подписчикам сразу при первом запуске
                                 await broadcast_code(code)
                             elif code != current_case_code:
                                 current_case_code = code
