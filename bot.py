@@ -179,15 +179,14 @@ async def parser_loop():
 
                 try:
                     logging.info("Идем за промокодами на сайт...")
-                    await page.goto(PAGE_URL, wait_until="domcontentloaded", timeout=45000)
+                    await page.goto(PAGE_URL, wait_until="networkidle", timeout=30000)
                     
-                    # Даем Cloudflare Turnstile пройти проверку (15 секунд)
-                    for sec in range(15):
+                    for _ in range(10):
                         if "codes" in captured_data:
                             break
                         await asyncio.sleep(1)
                 except Exception as e:
-                    logging.warning(f"Ошибка загрузки страницы: {e}")
+                    logging.warning(f"Ожидание загрузки: {e}")
 
                 await browser.close()
 
