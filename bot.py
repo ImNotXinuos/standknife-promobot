@@ -10,7 +10,7 @@ from aiogram.filters import CommandStart
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from playwright.async_api import async_playwright
 
-BOT_TOKEN = "9113725228:AAECoE6Qsc5dpbtriKy8B1w1vrklDslRE90"
+BOT_TOKEN = "***"
 CHANNEL_USERNAME = "@tokyona228"
 CHANNEL_LINK = "https://t.me/tokyona228"
 IMAGE_URL = "https://i.ibb.co/TxQ5r0yd/GPT-Image-2-6-26-12-07-d438a0be.jpg"
@@ -18,7 +18,7 @@ PAGE_URL = "https://standknife.org/ru/promo"
 
 logging.basicConfig(level=logging.INFO)
 
-bot = Bot(token=BOT_TOKEN)
+bot = Bot(token=***
 dp = Dispatcher()
 
 USERS_FILE = "subscribers.json"
@@ -79,9 +79,18 @@ async def start_handler(message: types.Message):
     subscribers.add(user_id)
     save_subscribers(subscribers)
 
-    text = "✅ **Ты успешно подписан на рассылку промокодов StandKnife!**\n\nКак только появится новый код на кейс, я сразу пришлю его сюда."
+    text = "✅ **Ты успешно подписан на рассылку промокодов StandKnife!**
+
+Как только появится новый код на кейс, я сразу пришлю его сюда."
     if current_case_code:
-        text += f"\n\n🔥 **Текущий активный промокод на кейс:**\n`{current_case_code}`"
+        text += f"
+
+🔥 **Текущий активный промокод на кейс:**
+"
+    else:
+        text += "
+
+⏳ *Идет получение актуального промокода с сайта, подожди минуту...*"
 
     await message.answer(text, parse_mode=ParseMode.MARKDOWN)
 
@@ -92,9 +101,18 @@ async def check_sub_handler(callback: types.CallbackQuery):
     if await is_subscribed(user_id):
         subscribers.add(user_id)
         save_subscribers(subscribers)
-        text = "✅ **Подписка подтверждена!**\n\nТы добавлен в рассылку. Ожидай новые промокоды!"
+        text = "✅ **Подписка подтверждена!**
+
+Ты добавлен в рассылку. Ожидай новые промокоды!"
         if current_case_code:
-            text += f"\n\n🔥 **Текущий активный промокод на кейс:**\n`{current_case_code}`"
+            text += f"
+
+🔥 **Текущий активный промокод на кейс:**
+"
+        else:
+            text += "
+
+⏳ *Идет получение актуального промокода с сайта, подожди минуту...*"
         await callback.message.edit_text(text, parse_mode=ParseMode.MARKDOWN)
     else:
         await callback.answer("❌ Ты ещё не подписался на канал!", show_alert=True)
@@ -102,9 +120,14 @@ async def check_sub_handler(callback: types.CallbackQuery):
 
 async def broadcast_code(code: str):
     caption = (
-        f"🎁 **НОВЫЙ ПРОМОКОД НА КЕЙС STANDKNIFE!**\n\n"
-        f"Код: `{code}`\n\n"
-        f"⚡ Успей активировать в игре!\n"
+        f"🎁 **НОВЫЙ ПРОМОКОД НА КЕЙС STANDKNIFE!**
+
+"
+        f"Код: 
+
+"
+        f"⚡ Успей активировать в игре!
+"
         f"📢 Канал: {CHANNEL_USERNAME}"
     )
 
@@ -145,20 +168,32 @@ async def parser_loop():
                         "--disable-setuid-sandbox",
                         "--disable-blink-features=AutomationControlled",
                         "--disable-infobars",
+                        "--window-size=1280,720",
                     ],
                 )
 
                 context = await browser.new_context(
-                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
                     viewport={"width": 1280, "height": 720},
+                    locale="ru-RU",
                 )
 
-                # Скрываем признаки автоматизации от Cloudflare
                 await context.add_init_script("""
                     Object.defineProperty(navigator, 'webdriver', {
                         get: () => undefined
                     });
-                    window.chrome = { runtime: {} };
+                    window.chrome = {
+                        runtime: {},
+                        loadTimes: function() {},
+                        csi: function() {},
+                        app: {}
+                    };
+                    Object.defineProperty(navigator, 'plugins', {
+                        get: () => [1, 2, 3, 4, 5]
+                    });
+                    Object.defineProperty(navigator, 'languages', {
+                        get: () => ['ru-RU', 'ru', 'en-US', 'en']
+                    });
                 """)
 
                 page = await context.new_page()
@@ -167,39 +202,59 @@ async def parser_loop():
 
                 async def handle_response(response):
                     if "/api/promo/codes" in response.url:
-                        logging.info(f"Статус ответа сайта: {response.status}")
+                        logging.info(f"Ответ от сайта получен! Статус: {response.status}")
                         try:
                             data = await response.json()
-                            logging.info(f"Получены промокоды: {data}")
+                            logging.info(f"Данные промокодов: {data}")
                             captured_data["codes"] = data
                         except Exception as err:
-                            logging.error(f"Ошибка разбора JSON: {err}")
+                            logging.error(f"Ошибка разбора ответа: {err}")
 
                 page.on("response", handle_response)
 
                 try:
                     logging.info("Идем за промокодами на сайт...")
-                    await page.goto(PAGE_URL, wait_until="networkidle", timeout=30000)
+                    await page.goto(PAGE_URL, wait_until="domcontentloaded", timeout=30000)
                     
-                    for _ in range(10):
+                    # Ищем и кликаем по чекбоксу Cloudflare Turnstile, если он появился
+                    for attempt in range(15):
                         if "codes" in captured_data:
                             break
+
+                        # Пробуем найти фрейм Turnstile
+                        for frame in page.frames:
+                            if "cloudflare" in frame.url or "turnstile" in frame.url:
+                                try:
+                                    checkbox = await frame.query_selector("input[type='checkbox'], #cf-stage, .ctp-checkbox-label, body")
+                                    if checkbox:
+                                        box = await checkbox.bounding_box()
+                                        if box:
+                                            logging.info("Кликаем по проверке Cloudflare Turnstile...")
+                                            await page.mouse.click(box['x'] + box['width']/2, box['y'] + box['height']/2)
+                                except Exception:
+                                    pass
+
                         await asyncio.sleep(1)
+
                 except Exception as e:
-                    logging.warning(f"Ожидание загрузки: {e}")
+                    logging.warning(f"Ошибка ожидания: {e}")
 
                 await browser.close()
 
                 if "codes" in captured_data:
                     data = captured_data["codes"]
-                    case_coupon = data.get("caseCoupon")
+                    # Сайт может возвращать {data: {caseCoupon: ...}} или {caseCoupon: ...}
+                    inner_data = data.get("data", data) if isinstance(data, dict) else data
+                    case_coupon = inner_data.get("caseCoupon") if isinstance(inner_data, dict) else None
 
-                    if case_coupon:
+                    if case_coupon and isinstance(case_coupon, dict):
                         code = case_coupon.get("code")
                         if code:
                             if not current_case_code:
                                 current_case_code = code
-                                logging.info(f"Первичный промокод на кейс сохранен: {code}")
+                                logging.info(f"Первичный промокод на кейс успешно получен: {code}")
+                                # Отправляем его подписчикам сразу при первом запуске
+                                await broadcast_code(code)
                             elif code != current_case_code:
                                 current_case_code = code
                                 logging.info(f"Найден новый промокод на кейс: {code}")
