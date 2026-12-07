@@ -9,6 +9,7 @@ from aiogram.enums import ParseMode, ChatMemberStatus
 from aiogram.filters import CommandStart
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from playwright.async_api import async_playwright
+from playwright_stealth import stealth_async
 
 BOT_TOKEN = "9113725228:AAECoE6Qsc5dpbtriKy8B1w1vrklDslRE90"
 CHANNEL_USERNAME = "@tokyona228"
