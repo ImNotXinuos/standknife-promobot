@@ -16,7 +16,7 @@ IMAGE_URL = "https://i.ibb.co/TxQ5r0yd/GPT-Image-2-6-26-12-07-d438a0be.png"
 PAGE_URL = "https://standknife.org/ru/promo"
 logging.basicConfig(level=logging.INFO)
 
-bot = Bot(token=***
+bot = Bot(token="***")
 dp = Dispatcher()
 
 USERS_FILE = "subscribers.json"
