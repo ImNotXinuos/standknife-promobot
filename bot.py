@@ -9,7 +9,7 @@ from aiogram.filters import CommandStart
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from playwright.async_api import async_playwright
 
-BOT_TOKEN = "***"
+BOT_TOKEN = "9113725228:AAECoE6Qsc5dpbtriKy8B1w1vrklDslRE90"
 CHANNEL_USERNAME = "@tokyona228"
 CHANNEL_LINK = "https://t.me/tokyona228"
 IMAGE_URL = "https://i.ibb.co/TxQ5r0yd/GPT-Image-2-6-26-12-07-d438a0be.jpg"
