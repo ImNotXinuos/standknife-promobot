@@ -138,36 +138,41 @@ async def parser_loop():
     global current_case_code
     while True:
         try:
-            browser = await p.chromium.launch(
-headless=True,
-args=[
-"--no-sandbox",
-"--disable-setuid-sandbox",
-"--disable-blink-features=AutomationControlled",
-],
-)
+            async with async_playwright() as p:
+                browser = await p.chromium.launch(
+                    headless=True,
+                    args=[
+                        "--no-sandbox",
+                        "--disable-setuid-sandbox",
+                        "--disable-blink-features=AutomationControlled",
+                    ],
+                )
 
-context = await browser.new_context(
-user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-)
+                context = await browser.new_context(
+                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                )
 
-page = await context.new_page()
-await stealth_async(page)
+                page = await context.new_page()
+                await stealth_async(page)
 
-captured_data = {}
+                captured_data = {}
 
                 async def handle_response(response):
                     if "/api/promo/codes" in response.url:
+                        logging.info(f"Статус ответа сайта: {response.status}")
                         try:
                             data = await response.json()
+                            logging.info(f"Получены промокоды: {data}")
                             captured_data["codes"] = data
-                        except Exception:
-                            pass
+                        except Exception as err:
+                            logging.error(f"Ошибка разбора JSON: {err}")
 
                 page.on("response", handle_response)
 
                 try:
+                    logging.info("Идем за промокодами на сайт...")
                     await page.goto(PAGE_URL, wait_until="networkidle", timeout=45000)
+                    await asyncio.sleep(5)
                 except Exception as e:
                     logging.warning(f"Ошибка загрузки страницы: {e}")
 
@@ -183,6 +188,8 @@ captured_data = {}
                             current_case_code = code
                             logging.info(f"Найден новый промокод на кейс: {code}")
                             await broadcast_code(code)
+                else:
+                    logging.warning("Промокоды пока не пойманы на этой итерации.")
 
         except Exception as e:
             logging.error(f"Ошибка в цикле парсера: {e}")
