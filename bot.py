@@ -196,19 +196,26 @@ async def parser_loop():
                     logging.info("Идем за промокодами на сайт...")
                     await page.goto(PAGE_URL, wait_until="domcontentloaded", timeout=30000)
 
-                    for attempt in range(15):
+                    clicked_turnstile = False
+                    for attempt in range(35):
                         if "codes" in captured_data:
                             break
 
                         for frame in page.frames:
-                            if "cloudflare" in frame.url or "turnstile" in frame.url:
+                            if "cloudflare" in frame.url or "turnstile" in frame.url or "challenges" in frame.url:
                                 try:
-                                    checkbox = await frame.query_selector("input[type='checkbox'], #cf-stage, .ctp-checkbox-label, body")
+                                    checkbox = await frame.query_selector("input[type='checkbox'], .ctp-checkbox-label, #cf-stage, [role='checkbox']")
                                     if checkbox:
-                                        box = await checkbox.bounding_box()
-                                        if box:
+                                        if not clicked_turnstile or attempt % 5 == 0:
                                             logging.info("Кликаем по проверке Cloudflare Turnstile...")
-                                            await page.mouse.click(box['x'] + box['width']/2, box['y'] + box['height']/2)
+                                            try:
+                                                await checkbox.click(timeout=2000)
+                                            except Exception:
+                                                pass
+                                            box = await checkbox.bounding_box()
+                                            if box:
+                                                await page.mouse.click(box['x'] + box['width']/2, box['y'] + box['height']/2)
+                                            clicked_turnstile = True
                                 except Exception:
                                     pass
 
