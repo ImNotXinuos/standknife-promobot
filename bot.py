@@ -35,7 +35,7 @@ try:
 with open(USERS_FILE, "w", encoding="utf-8") as f:
 json.dump(list(subs), f)
 except Exception as e:
-print(f"Ошибка сохранения: {e}")
+print(f"ошибка сохранения: {e}")
 
 subscribers = load_subscribers()
 current_case_code = None
@@ -50,7 +50,7 @@ ChatMemberStatus.CREATOR,
 ChatMemberStatus.RESTRICTED,
 ]
 except Exception as e:
-print(f"Ошибка проверки подписки: {e}")
+print(f"ошибка проверки подписки: {e}")
 return False
 
 def get_sub_keyboard():
@@ -63,10 +63,10 @@ def format_promo_message(case_code: str) -> str:
 return (
 "🔥 <b>СВЕЖИЙ ПРОМОКОД STANDKNIFE</b>\n"
 "<i>(обновляется каждые 2 часа)</i>\n\n"
-f"📦 <b>Промокод на кейс:</b> <code>{case_code}</code>\n\n"
-"📌 <i>Нажми на код, чтобы скопировать!</i>\n"
-"🎮 Активация: Инвентарь ➔ Магазин ➔ Промокод\n\n"
-"🔔 <i>Новый код придёт сюда автоматически через 2 часа!</i>"
+f"📦 <b>промокод на кейс:</b> <code>{case_code}</code>\n\n"
+"📌 <i>нажми на код, чтобы скопировать!</i>\n"
+"🎮 активация: инвентарь ➔ магазин ➔ промокод\n\n"
+"🔔 <i>новый код придёт сюда автоматически через 2 часа!</i>"
 )
 
 async def send_promo_to_user(chat_id: int, text: str):
@@ -86,7 +86,7 @@ parse_mode=ParseMode.HTML,
 disable_web_page_preview=True,
 )
 except Exception as e:
-print(f"Ошибка отправки: {e}")
+print(f"ошибка отправки: {e}")
 
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message):
@@ -111,7 +111,7 @@ if current_case_code:
 text = format_promo_message(current_case_code)
 await send_promo_to_user(user_id, text)
 else:
-await message.answer("вы подписаны!бот получает промокод с сайта, подождите минуту...")
+await message.answer("ты подписан, бот проверяет есть ли доступные промокоды...")
 
 @dp.callback_query(F.data == "check_sub")
 async def callback_check_sub(callback: types.CallbackQuery):
@@ -128,12 +128,14 @@ if user_id not in subscribers:
 subscribers.add(user_id)
 save_subscribers(subscribers)
 
-await callback.answer("подписка подтверждена", show_alert=False)ccurrentcurrent_case_code:
+await callback.answer("подписка подтверждена", show_alert=False)
+
+if currentcurrent_case_code:
 text = format_promo_message(current_case_code)sendit send_promo_to_user(user_id, text)
 else:
-await callback.message.answer("✅ Подписка подтверждена! Ожидайте промокод.")
+await callback.message.answer("подписка подтверждена! ожидай промокод")
 else:
-await callback.answer("❌ Вы ещё не подписались на канал!", show_alert=True)
+await callback.answer("ты ещё не подписался на канал", show_alert=True)
 
 async def fetch_codes_from_site():
 global current_case_code
@@ -174,7 +176,7 @@ finally:
 await browser.close()
 
 if not captured_data:
-print("❌ Не удалось получить промокод с сайта.")
+print("не удалось получить промокод с сайта")
 return
 
 case_coupon = captured_data.get("caseCoupon")
@@ -183,10 +185,10 @@ return
 
 is_new = (case_coupon != current_case_code)
 current_case_code = case_coupon
-print(f" Найден промокод на кейс: {case_coupon}")
+print(f"найден промокод на кейс: {case_coupon}")
 
 if is_new:
-print(f"📢 Рассылка обновленного промокода {len(subscribers)} подписчикам...")
+print(f"рассылка обновленного промокода {len(subscribers)} подписчикам...")
 msg_text = format_promo_message(case_coupon)
 for uid in list(subscribers):
 if await is_subscribed(uid):
@@ -199,10 +201,9 @@ try:
 await fetch_codes_from_site()
 except Exception as err:
 print(f"Сбой: {err}")
-print("⏳ Ожидание 2 часа до следующей проверки...")
+print("ожидайте 2 часа для бесплатного промокода")
 await asyncio.sleep(7200)
 
-Мини веб-сервер, чтобы Render дал бесплатный тариф ($0)
 async def handle_ping(request):
 return web.Response(text="Bot is running!")
 
