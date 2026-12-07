@@ -144,15 +144,24 @@ async def parser_loop():
                         "--no-sandbox",
                         "--disable-setuid-sandbox",
                         "--disable-blink-features=AutomationControlled",
+                        "--disable-infobars",
                     ],
                 )
 
                 context = await browser.new_context(
-                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                    viewport={"width": 1280, "height": 720},
                 )
 
+                # Скрываем признаки автоматизации от Cloudflare
+                await context.add_init_script("""
+                    Object.defineProperty(navigator, 'webdriver', {
+                        get: () => undefined
+                    });
+                    window.chrome = { runtime: {} };
+                """)
+
                 page = await context.new_page()
-               
 
                 captured_data = {}
 
@@ -170,8 +179,13 @@ async def parser_loop():
 
                 try:
                     logging.info("Идем за промокодами на сайт...")
-                    await page.goto(PAGE_URL, wait_until="networkidle", timeout=45000)
-                    await asyncio.sleep(5)
+                    await page.goto(PAGE_URL, wait_until="domcontentloaded", timeout=45000)
+                    
+                    # Даем Cloudflare Turnstile пройти проверку (15 секунд)
+                    for sec in range(15):
+                        if "codes" in captured_data:
+                            break
+                        await asyncio.sleep(1)
                 except Exception as e:
                     logging.warning(f"Ошибка загрузки страницы: {e}")
 
@@ -183,10 +197,14 @@ async def parser_loop():
 
                     if case_coupon:
                         code = case_coupon.get("code")
-                        if code and code != current_case_code:
-                            current_case_code = code
-                            logging.info(f"Найден новый промокод на кейс: {code}")
-                            await broadcast_code(code)
+                        if code:
+                            if not current_case_code:
+                                current_case_code = code
+                                logging.info(f"Первичный промокод на кейс сохранен: {code}")
+                            elif code != current_case_code:
+                                current_case_code = code
+                                logging.info(f"Найден новый промокод на кейс: {code}")
+                                await broadcast_code(code)
                 else:
                     logging.warning("Промокоды пока не пойманы на этой итерации.")
 
