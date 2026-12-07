@@ -274,3 +274,23 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+
+const i = setInterval(()=>{
+if (window.turnstile) {
+    clearInterval(i)
+    window.turnstile.render = (a,b) => {
+    let p = {
+        type: "TurnstileTaskProxyless",
+        websiteKey: b.sitekey,
+        websiteURL: window.location.href,
+        data: b.cData,
+        pagedata: b.chlPageData,
+        action: b.action,
+        userAgent: navigator.userAgent
+    }
+    console.log(JSON.stringify(p))
+    window.tsCallback = b.callback
+    return 'foo'
+    }
+}
+},10)  
