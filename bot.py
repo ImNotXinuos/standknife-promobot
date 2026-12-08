@@ -12,7 +12,7 @@ from playwright.async_api import async_playwright
 BOT_TOKEN = "9113725228:AAECoE6Qsc5dpbtriKy8B1w1vrklDslRE90"
 CHANNEL_USERNAME = "@tokyona228"
 CHANNEL_LINK = "https://t.me/tokyona228"
-IMAGE_URL = "https://i.ibb.co/TxQ5r0yd/GPT-Image-2-6-26-12-07-d438a0be.jpg"
+IMAGE_URL = "https://i.ibb.co/FLgZhxJG/IMG-20260524-193652-315.jpg"
 PAGE_URL = "https://standknife.org/ru/promo"
 
 logging.basicConfig(level=logging.INFO)
@@ -60,8 +60,8 @@ async def is_subscribed(user_id: int) -> bool:
 
 def get_sub_keyboard():
     builder = InlineKeyboardBuilder()
-    builder.row(types.InlineKeyboardButton(text="📢 Подписаться на канал", url=CHANNEL_LINK))
-    builder.row(types.InlineKeyboardButton(text="✅ Проверить подписку", callback_data="check_sub"))
+    builder.row(types.InlineKeyboardButton(text="подписаться на анал", url=CHANNEL_LINK))
+    builder.row(types.InlineKeyboardButton(text="чекнуть подписку", callback_data="check_sub"))
     return builder.as_markup()
 
 
@@ -70,7 +70,7 @@ async def start_handler(message: types.Message):
     user_id = message.from_user.id
     if not await is_subscribed(user_id):
         await message.answer(
-            "👋 Привет! Чтобы получать свежие промокоды StandKnife, подпишись на наш официальный канал:",
+            "здарова друг мой, подпишись чтобы стать пидорасом",
             reply_markup=get_sub_keyboard(),
         )
         return
@@ -78,11 +78,11 @@ async def start_handler(message: types.Message):
     subscribers.add(user_id)
     save_subscribers(subscribers)
 
-    text = "✅ **Ты успешно подписан на рассылку промокодов StandKnife!**\n\nКак только появится новый код на кейс, я сразу пришлю его сюда."
+    text = " **ты успешно стал пидорасом**\n\n"
     if current_case_code:
-        text += f"\n\n🔥 **Текущий активный промокод на кейс:**\n`{current_case_code}`"
+        text += f"\n\n **ты пидорас на 100%**\n`{current_case_code}`"
     else:
-        text += "\n\n⏳ *Идет получение актуального промокода с сайта, подожди минуту...*"
+        text += "\n\n *идет изменение твоей ориентации, жди*"
 
     await message.answer(text, parse_mode=ParseMode.MARKDOWN)
 
@@ -93,14 +93,14 @@ async def check_sub_handler(callback: types.CallbackQuery):
     if await is_subscribed(user_id):
         subscribers.add(user_id)
         save_subscribers(subscribers)
-        text = "✅ **Подписка подтверждена!**\n\nТы добавлен в рассылку. Ожидай новые промокоды!"
+        text = " **сяб за подписку, теперь ты истинный пидорас**\n\n"
         if current_case_code:
-            text += f"\n\n🔥 **Текущий активный промокод на кейс:**\n`{current_case_code}`"
+            text += f"\n\n **Текущий активный промокод на кейс:**\n`{current_case_code}`"
         else:
-            text += "\n\n⏳ *Идет получение актуального промокода с сайта, подожди минуту...*"
+            text += "\n\n *идет изменение твоей ориентации, подожди минуту...*"
         await callback.message.edit_text(text, parse_mode=ParseMode.MARKDOWN)
     else:
-        await callback.answer("❌ Ты ещё не подписался на канал!", show_alert=True)
+        await callback.answer("ты еще не стал пидорасом!", show_alert=True)
 
 
 async def broadcast_code(code: str):
