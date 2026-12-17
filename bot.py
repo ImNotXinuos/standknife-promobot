@@ -104,8 +104,8 @@ async def start(message: Message):
 
 
 async def monitor():
+    # Check immediately on startup, then repeat at the configured interval.
     while True:
-        await asyncio.sleep(CHECK_INTERVAL)
         try:
             current = await read_codes()
             previous = data["codes"]
@@ -115,10 +115,13 @@ async def monitor():
                 if previous:
                     await send_to_users(format_message(current, "🆕 Обновились промокоды StandKnife!"))
                 log.info("Promo codes updated: %s", current)
+            else:
+                log.info("Promo codes unchanged")
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("Promo check failed; retrying later")
+        await asyncio.sleep(CHECK_INTERVAL)
 
 
 async def health(_request: web.Request) -> web.Response:
