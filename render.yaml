@@ -1,19 +1,16 @@
 services:
-  - type: worker
+  - type: web
     name: standknife-promobot
     runtime: python
-    plan: starter
+    plan: free
     buildCommand: pip install -r requirements.txt && playwright install chromium --with-deps
     startCommand: python bot.py
+    healthCheckPath: /health
     autoDeploy: true
-    disk:
-      name: standknife-promobot-data
-      mountPath: /opt/render/project/src/data
-      sizeGB: 1
     envVars:
       - key: BOT_TOKEN
         sync: false
       - key: CHECK_INTERVAL_SECONDS
         value: "300"
       - key: DATA_FILE
-        value: /opt/render/project/src/data/bot_data.json
+        value: data/bot_data.json
