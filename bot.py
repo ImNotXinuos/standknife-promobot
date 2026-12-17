@@ -2,275 +2,179 @@ import asyncio
 import json
 import logging
 import os
-from aiohttp import web
-from aiogram import Bot, Dispatcher, types, F
-from aiogram.enums import ParseMode, ChatMemberStatus
+from pathlib import Path
+from typing import Any
+
+from aiogram import Bot, Dispatcher
+from aiogram.enums import ParseMode
 from aiogram.filters import CommandStart
-from aiogram.utils.keyboard import InlineKeyboardBuilder
+from aiogram.types import Message
 from playwright.async_api import async_playwright
 
-BOT_TOKEN = "9113725228:AAECoE6Qsc5dpbtriKy8B1w1vrklDslRE90"
-CHANNEL_USERNAME = "@tokyona228"
-CHANNEL_LINK = "https://t.me/tokyona228"
-IMAGE_URL = "https://i.ibb.co/FLgZhxJG/IMG-20260524-193652-315.jpg"
-PAGE_URL = "https://standknife.org/ru/promo"
+TOKEN = os.environ["BOT_TOKEN"]
+PROMO_PAGE = "https://standknife.org/ru/promo"
+CHECK_INTERVAL = int(os.getenv("CHECK_INTERVAL_SECONDS", "300"))
+DATA_FILE = Path(os.getenv("DATA_FILE", "data/bot_data.json"))
 
-logging.basicConfig(level=logging.INFO)
-
-bot = Bot(token=BOT_TOKEN)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("standknife-promo")
+bot = Bot(TOKEN)
 dp = Dispatcher()
 
-USERS_FILE = "subscribers.json"
-
-
-def load_subscribers() -> set:
-    if os.path.exists(USERS_FILE):
+def load_data() -> dict[str, Any]:
+    DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
+    if DATA_FILE.exists():
         try:
-            with open(USERS_FILE, "r", encoding="utf-8") as f:
-                return set(json.load(f))
+            return json.loads(DATA_FILE.read_text(encoding="utf-8"))
         except Exception:
-            return set()
-    return set()
+            log.exception("Could not read persistent data; starting with empty state")
+    return {"users": [], "codes": {}}
 
+data = load_data()
 
-def save_subscribers(subs: set):
-    try:
-        with open(USERS_FILE, "w", encoding="utf-8") as f:
-            json.dump(list(subs), f)
-    except Exception as e:
-        print(f"Ошибка сохранения: {e}")
+def save_data() -> None:
+    DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = DATA_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(DATA_FILE)
 
+def extract_codes(payload: Any) -> dict[str, str]:
+    """Extract known promo fields from the site's JSON response without bypassing challenges."""
+    if isinstance(payload, dict):
+        nested = payload.get("data")
+        obj = nested if isinstance(nested, dict) else payload
+        result: dict[str, str] = {}
+        # The site's case code field was observed in the previous project implementation.
+        for key, label in (
+            ("caseCoupon", "case"),
+            ("itemCoupon", "item"),
+            ("timeCoupon", "item"),
+            ("dayCoupon", "item"),
+            ("dailyCoupon", "item"),
+            ("case", "case"),
+            ("item", "item"),
+        ):
+            value = obj.get(key)
+            if isinstance(value, dict):
+                value = value.get("code")
+            if isinstance(value, str) and value.strip():
+                result[label] = value.strip()
+        return result
+    return {}
 
-subscribers = load_subscribers()
-current_case_code = None
+async def read_codes() -> dict[str, str]:
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox"])
+        page = await browser.new_page(locale="ru-RU")
+        captured: list[Any] = []
 
+        async def on_response(response):
+            if "/api/promo/codes" in response.url and response.ok:
+                try:
+                    captured.append(await response.json())
+                except Exception:
+                    log.warning("Promo API response was not JSON")
 
-async def is_subscribed(user_id: int) -> bool:
-    try:
-        member = await bot.get_chat_member(chat_id=CHANNEL_USERNAME, user_id=user_id)
-        return member.status in [
-            ChatMemberStatus.MEMBER,
-            ChatMemberStatus.ADMINISTRATOR,
-            ChatMemberStatus.CREATOR,
-        ]
-    except Exception as e:
-        logging.error(f"Ошибка проверки подписки: {e}")
-        return False
+        page.on("response", on_response)
+        try:
+            await page.goto(PROMO_PAGE, wait_until="domcontentloaded", timeout=45000)
+            # Give the public page's normal scripts time to request promo data.
+            await page.wait_for_timeout(5000)
+        finally:
+            await browser.close()
 
-
-def get_sub_keyboard():
-    builder = InlineKeyboardBuilder()
-    builder.row(types.InlineKeyboardButton(text="подписаться на анал", url=CHANNEL_LINK))
-    builder.row(types.InlineKeyboardButton(text="чекнуть подписку", callback_data="check_sub"))
-    return builder.as_markup()
-
-
-@dp.message(CommandStart())
-async def start_handler(message: types.Message):
-    user_id = message.from_user.id
-    if not await is_subscribed(user_id):
-        await message.answer(
-            "здарова друг мой, подпишись чтобы стать пидорасом",
-            reply_markup=get_sub_keyboard(),
-        )
-        return
-
-    subscribers.add(user_id)
-    save_subscribers(subscribers)
-
-    text = " **ты успешно стал пидорасом**\n\n"
-    if current_case_code:
-        text += f"\n\n **ты пидорас на 100%**\n`{current_case_code}`"
-    else:
-        text += "\n\n *идет изменение твоей ориентации, жди*"
-
-    await message.answer(text, parse_mode=ParseMode.MARKDOWN)
-
-
-@dp.callback_query(F.data == "check_sub")
-async def check_sub_handler(callback: types.CallbackQuery):
-    user_id = callback.from_user.id
-    if await is_subscribed(user_id):
-        subscribers.add(user_id)
-        save_subscribers(subscribers)
-        text = " **сяб за подписку, теперь ты истинный пидорас**\n\n"
-        if current_case_code:
-            text += f"\n\n **Текущий активный промокод на кейс:**\n`{current_case_code}`"
-        else:
-            text += "\n\n *идет изменение твоей ориентации, подожди минуту...*"
-        await callback.message.edit_text(text, parse_mode=ParseMode.MARKDOWN)
-    else:
-        await callback.answer("ты еще не стал пидорасом!", show_alert=True)
-
-
-async def broadcast_code(code: str):
-    caption = (
-        f"🎁 **НОВЫЙ ПРОМОКОД НА КЕЙС STANDKNIFE!**\n\n"
-        f"Код: `{code}`\n\n"
-        f"⚡ Успей активировать в игре!\n"
-        f"📢 Канал: {CHANNEL_USERNAME}"
+    for payload in reversed(captured):
+        codes = extract_codes(payload)
+        if codes:
+            return codes
+    raise RuntimeError(
+        "Could not read promo codes from the public page. The site may have changed "
+        "its API or may currently require a CAPTCHA."
     )
 
-    dead_users = set()
-    for user_id in subscribers:
+def format_message(codes: dict[str, str], title: str) -> str:
+    lines = [title, ""]
+    if "case" in codes:
+        lines.append(f"🎁 Промокод на игровой кейс: <code>{codes['case']}</code>")
+    if "item" in codes:
+        lines.append(f"⏳ Промокод на предмет на 24 часа: <code>{codes['item']}</code>")
+    lines.extend(["", f"Источник: {PROMO_PAGE}"])
+    return "\n".join(lines)
+
+async def send_to_users(text: str) -> None:
+    users = list(data.get("users", []))
+    for user_id in users:
         try:
-            if IMAGE_URL:
-                await bot.send_photo(
-                    chat_id=user_id,
-                    photo=IMAGE_URL,
-                    caption=caption,
-                    parse_mode=ParseMode.MARKDOWN,
-                )
-            else:
-                await bot.send_message(
-                    chat_id=user_id,
-                    text=caption,
-                    parse_mode=ParseMode.MARKDOWN,
-                )
-        except Exception:
-            dead_users.add(user_id)
+            await bot.send_message(int(user_id), text, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+        except Exception as exc:
+            # Keep IDs on transient Telegram errors; users can /start again if they blocked the bot.
+            log.warning("Delivery to %s failed: %s", user_id, exc)
         await asyncio.sleep(0.05)
 
-    if dead_users:
-        subscribers.difference_update(dead_users)
-        save_subscribers(subscribers)
+@dp.message(CommandStart())
+async def start(message: Message):
+    user_id = message.from_user.id
+    users = set(data.get("users", []))
+    users.add(user_id)
+    data["users"] = sorted(users)
+    save_data()
+    try:
+        codes = await read_codes()
+        data["codes"] = codes
+        save_data()
+        await message.answer(
+            format_message(codes, "Актуальные промокоды StandKnife:"),
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
+    except Exception:
+        log.exception("Initial promo lookup failed")
+        cached = data.get("codes", {})
+        if cached:
+            await message.answer(
+                format_message(cached, "Последние сохранённые промокоды StandKnife:"),
+                parse_mode=ParseMode.HTML,
+                disable_web_page_preview=True,
+            )
+        else:
+            await message.answer("Пока не удалось получить промокоды. Бот продолжит автоматические проверки.")
 
-
-async def parser_loop():
-    global current_case_code
-    while True:
+async def monitor():
+    # Save the current codes as a baseline on first launch; do not broadcast old codes.
+    if not data.get("codes"):
         try:
-            async with async_playwright() as p:
-                browser = await p.chromium.launch(
-                    headless=True,
-                    args=[
-                        "--no-sandbox",
-                        "--disable-setuid-sandbox",
-                        "--disable-blink-features=AutomationControlled",
-                        "--disable-infobars",
-                        "--window-size=1280,720",
-                    ],
-                )
+            data["codes"] = await read_codes()
+            save_data()
+            log.info("Initial promo codes saved as baseline")
+        except Exception:
+            log.exception("Could not establish initial promo-code baseline")
 
-                context = await browser.new_context(
-                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-                    viewport={"width": 1280, "height": 720},
-                    locale="ru-RU",
-                )
-
-                await context.add_init_script("""
-                    Object.defineProperty(navigator, 'webdriver', {
-                        get: () => undefined
-                    });
-                    window.chrome = {
-                        runtime: {},
-                        loadTimes: function() {},
-                        csi: function() {},
-                        app: {}
-                    };
-                    Object.defineProperty(navigator, 'plugins', {
-                        get: () => [1, 2, 3, 4, 5]
-                    });
-                    Object.defineProperty(navigator, 'languages', {
-                        get: () => ['ru-RU', 'ru', 'en-US', 'en']
-                    });
-                """)
-
-                page = await context.new_page()
-
-                captured_data = {}
-
-                async def handle_response(response):
-                    if "/api/promo/codes" in response.url:
-                        logging.info(f"Ответ от сайта получен! Статус: {response.status}")
-                        try:
-                            data = await response.json()
-                            logging.info(f"Данные промокодов: {data}")
-                            captured_data["codes"] = data
-                        except Exception as err:
-                            logging.error(f"Ошибка разбора ответа: {err}")
-
-                page.on("response", handle_response)
-
-                try:
-                    logging.info("Идем за промокодами на сайт...")
-                    await page.goto(PAGE_URL, wait_until="domcontentloaded", timeout=30000)
-
-                    clicked_turnstile = False
-                    for attempt in range(35):
-                        if "codes" in captured_data:
-                            break
-
-                        for frame in page.frames:
-                            if "cloudflare" in frame.url or "turnstile" in frame.url or "challenges" in frame.url:
-                                try:
-                                    checkbox = await frame.query_selector("input[type='checkbox'], .ctp-checkbox-label, #cf-stage, [role='checkbox']")
-                                    if checkbox:
-                                        if not clicked_turnstile or attempt % 5 == 0:
-                                            logging.info("Кликаем по проверке Cloudflare Turnstile...")
-                                            try:
-                                                await checkbox.click(timeout=2000)
-                                            except Exception:
-                                                pass
-                                            box = await checkbox.bounding_box()
-                                            if box:
-                                                await page.mouse.click(box['x'] + box['width']/2, box['y'] + box['height']/2)
-                                            clicked_turnstile = True
-                                except Exception:
-                                    pass
-
-                        await asyncio.sleep(1)
-
-                except Exception as e:
-                    logging.warning(f"Ошибка ожидания: {e}")
-
-                await browser.close()
-
-                if "codes" in captured_data:
-                    data = captured_data["codes"]
-                    inner_data = data.get("data", data) if isinstance(data, dict) else data
-                    case_coupon = inner_data.get("caseCoupon") if isinstance(inner_data, dict) else None
-
-                    if case_coupon and isinstance(case_coupon, dict):
-                        code = case_coupon.get("code")
-                        if code:
-                            if not current_case_code:
-                                current_case_code = code
-                                logging.info(f"Первичный промокод на кейс успешно получен: {code}")
-                                await broadcast_code(code)
-                            elif code != current_case_code:
-                                current_case_code = code
-                                logging.info(f"Найден новый промокод на кейс: {code}")
-                                await broadcast_code(code)
-                else:
-                    logging.warning("Промокоды пока не пойманы на этой итерации.")
-
-        except Exception as e:
-            logging.error(f"Ошибка в цикле парсера: {e}")
-
-        await asyncio.sleep(60)
-
-
-async def handle_health_check(request):
-    return web.Response(text="Bot is running OK", status=200)
-
-
-async def start_web_server():
-    app = web.Application()
-    app.router.add_get("/", handle_health_check)
-    port = int(os.environ.get("PORT", 8080))
-    runner = web.AppRunner(app)
-    await runner.setup()
-    site = web.TCPSite(runner, "0.0.0.0", port)
-    await site.start()
-    logging.info(f"Web server started on port {port}")
-
+    while True:
+        await asyncio.sleep(CHECK_INTERVAL)
+        try:
+            current = await read_codes()
+            previous = data.get("codes", {})
+            changed = {key: value for key, value in current.items() if previous.get(key) != value}
+            if changed:
+                data["codes"] = current
+                save_data()
+                await send_to_users(format_message(current, "🆕 Обновились промокоды StandKnife!"))
+                log.info("New promo codes broadcast: %s", sorted(changed))
+            else:
+                log.info("No promo-code changes")
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Promo check failed; will retry on next interval")
 
 async def main():
-    await start_web_server()
-    asyncio.create_task(parser_loop())
-    await dp.start_polling(bot)
-
+    monitor_task = asyncio.create_task(monitor())
+    try:
+        await dp.start_polling(bot)
+    finally:
+        monitor_task.cancel()
+        await asyncio.gather(monitor_task, return_exceptions=True)
+        await bot.session.close()
 
 if __name__ == "__main__":
     asyncio.run(main())
